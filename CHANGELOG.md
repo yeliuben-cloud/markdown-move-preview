@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.0 · 2027-01-01
+
+- Preview and download a revised copy of one source note. Use `--rewrite` with its exact original path to print the same copy.
+- Verify links before and after applying destination changes. Keep file contents separate from masked reports and preserve original line endings, BOMs, link labels and titles.
+
 ## 0.2.0 · 2027-01-01
 
 - Compare two to eight possible moves against one original Markdown library. Rank valid destinations, identify conflicts and open the detailed report for a selected move.

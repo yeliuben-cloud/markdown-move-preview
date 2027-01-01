@@ -107,6 +107,16 @@ code{display:block;font:14px/1.5 var(--mono);overflow-wrap:anywhere;white-space:
 .route.current code{color:var(--tone)}
 #fix{margin:2px 20px 19px;background:#edf6f0;border:1px solid #cce8da;border-radius:10px;padding:11px 14px;color:#125a45}
 #fix code{background:white;padding:9px 10px;border:1px solid #d6e7df;border-radius:6px;color:var(--ink);margin:7px 0;user-select:all}
+#rewrite{margin-top:12px;width:100%}
+#dialogBody{grid-template-columns:minmax(0,1fr)}
+.note-edits{display:grid;grid-template-columns:minmax(0,1fr);max-height:34vh;overflow:auto;gap:10px}
+.note-edits>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;font-size:13px}
+.note-edits b{grid-row:span 2;color:var(--ink)}
+.note-edits del,.note-edits ins{font-family:monospace;padding:5px 8px;background:#fff1e7;overflow-wrap:anywhere;border-radius:5px}
+.note-edits ins{background:#e5f7ee;text-decoration:none;color:#165838}
+.note-text summary{cursor:pointer;font-weight:600}
+.note-text pre{padding:12px 14px;border-radius:8px;max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f5;font:13px/1.6 monospace}
+.copy-warning{color:#704523;background:#fff5dd;border-radius:8px;padding:12px}
 #fix p{font-size:12px;margin-bottom:0}
 #copy{color:#125a45}
 footer{color:var(--muted);font-size:12px;padding:24px 0 30px}

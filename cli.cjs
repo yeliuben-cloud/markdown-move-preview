@@ -15,6 +15,7 @@ const help = [
   "  --to PATH         proposed full relative path, including the new note name",
   "  --alternative PATH  compare another destination (repeat up to 7 times)",
   "  --format TYPE     summary (default), json, csv, markdown or mermaid",
+  "  --rewrite NOTE    print a revised Markdown copy, selecting one ORIGINAL relative path",
   "  --mask            replace paths with IDs and remove destinations and fixes",
   "  --strict          exit 1 for newly broken, ambiguous or retargeted links",
   "                    in comparisons, exit 1 for any risky or invalid option",
@@ -25,6 +26,11 @@ const help = [
 ].join("\n") + "\n";
 
 const errors = {
+  "rewrite-source": "Choose the exact original source path of an indexed note.",
+  "rewrite-flags": "Use --rewrite for one destination, without format, mask or strict flags.",
+  "stale-note": "Source links have changed. Reload the folder.",
+  "rewrite-unsafe": "Some links could not be verified. No copy generated.",
+  "rewrite-none": "The selected note has no new link risks.",
   "option-count": "Compare 2 to 8 destinations, including --to.",
   "option-duplicate": "Use distinct destinations.",
   "option-format": "Compare with summary, json, markdown or csv. Use mermaid with one destination.",
@@ -56,7 +62,7 @@ function options(argv) {
     if (seen.has(k) && k !== "--alternative") throw Error("args");
     seen.add(k);
     if (["--mask", "--strict", "--demo"].includes(k)) { opts[k.slice(2)] = true; continue; }
-    if (!["--root", "--from", "--to", "--format", "--alternative"].includes(k)) throw Error("args");
+    if (!["--root", "--from", "--to", "--format", "--alternative", "--rewrite"].includes(k)) throw Error("args");
     const v = argv[++i];
     if (!v || v.startsWith("--")) throw Error("args");
     if (k === "--alternative") opts.alternatives.push(v);
@@ -64,6 +70,8 @@ function options(argv) {
   }
   if (!["summary", "json", "csv", "markdown", "mermaid"].includes(opts.format)) throw Error("args");
   if (opts.demo ? (opts.root || opts.from || opts.to) : (!opts.from || !opts.to)) throw Error("args");
+  if (opts.rewrite && (seen.has("--format") || opts.alternatives.length || opts.strict || opts.mask))
+    throw Error("rewrite-flags");
   if (opts.alternatives.length >= M.MAX_OPTIONS) throw Error("option-count");
   if (opts.alternatives.length && opts.format === "mermaid") throw Error("option-format");
   return opts;
@@ -71,8 +79,8 @@ function options(argv) {
 
 // Only paths returned by the directory iterator are opened. The proposed
 // destination and every scanned link are strings in a hypothetical index.
-function readFolder(root) {
-  let info;
+function readFolder(root, selected) {
+  let info, text;
   root = path.resolve(root);
   try { info = fs.lstatSync(root); } catch { throw Error("root"); }
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error("root");
@@ -98,19 +106,28 @@ function readFolder(root) {
         if (!stat.isFile() || stat.isSymbolicLink()) continue;
         if (!M.isNote(rel)) { library.addFileName(rel); continue; }
         if (stat.size > M.MAX_NOTE) throw Error("note-too-large");
-        library.add(rel, M.decode(fs.readFileSync(source)));
+        const content = M.decode(fs.readFileSync(source));
+        library.add(rel, content);
+        if (rel === selected) text = content;
       }
     } finally { handle.closeSync(); }
   }
-  return library.finish();
+  return { vault: library.finish(), text };
 }
 
 function main(argv) {
   const opts = options(argv);
   if (opts.help) return process.stdout.write(help);
   const demo = opts.demo ? require("./sample.js") : null;
-  const vault = demo ? M.library(demo.files) : readFolder(opts.root || ".");
+  const { vault, text } = demo ? {
+    vault: M.library(demo.files), text: demo.files.find(f => f.path === opts.rewrite)?.text
+  } : readFolder(opts.root || ".", opts.rewrite);
   const from = demo?.from ?? opts.from, to = demo?.to ?? opts.to;
+  if (opts.rewrite) {
+    const copy = M.rewrite(vault, from, to, opts.rewrite, text);
+    process.stdout.write(copy.text);
+    return;
+  }
   if (opts.alternatives.length) {
     const comparison = M.compareMoves(vault, from, [to, ...opts.alternatives], opts.mask);
     process.stdout.write(M.comparisonText(comparison, opts.format));

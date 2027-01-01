@@ -3,6 +3,15 @@
   const M = window.MarkdownMove, sample = window.MoveExample;
   const $ = id => document.getElementById(id);
   const words = {
+    rewrite: ["Preview revised note", "预览修订副本"], revised: ["Revised Markdown copy", "修订后的 Markdown 副本"],
+    saveNote: ["Download Markdown copy", "下载笔记副本"], fullNote: ["Show full revised text", "展开完整修订正文"],
+    textWarning: ["This separate download includes the full note, paths and metadata. Report masking does not apply. Save it outside the source folder and check it against a backup.", "单独下载的副本包含完整正文、路径和元数据，不使用报告隐藏选项。请另存到原目录以外，再对照备份检查。"],
+    editTotal: ["Verified changes in this note", "此笔记已复核的替换"],
+    firstEdits: ["Showing the first 40. The copy includes all verified changes.", "仅列出前 40 处，副本包含全部通过复核的改动。"],
+    "rewrite-source": ["Select an original note from the index.", "请选择已扫描的原笔记。"],
+    "stale-note": ["The source is unavailable or its links changed. Reload the folder.", "源文件不可用或链接有变化，请重新载入文件夹。"],
+    "rewrite-unsafe": ["Could not verify every change. No copy was generated.", "无法核实每一处替换，本次不生成副本。"],
+    "rewrite-none": ["No new link risks in this note.", "此笔记没有新增链接风险。"],
     compareTitle: ["Compare destinations", "比较多个目标位置"],
     compareDescription: ["Add up to 7 other paths below, one per line. Each move starts from the original library.", "与上方新路径一起比较，另填最多 7 个路径，每行一个。每次都从原始笔记库开始模拟。"],
     compareGo: ["Compare options", "比较方案"], option: ["Option", "方案"], viewOption: ["View links", "查看链接"],
@@ -91,6 +100,7 @@
   }
   const states = ["retargeted", "broken", "ambiguous", "existing", "resolved", "stable"];
   const pageSize = 12;
+  let filesByPath = new Map();
   let comparison = null;
   let vault = null, source = "", example = false, report = null, items = [];
   let selected = null, scope = "risk", page = 0, masked = false;
@@ -135,6 +145,7 @@
     $("results").hidden = true;
     $("chosen").replaceChildren();
     $("chosen").hidden = true;
+    $("rewrite").disabled = false;
     $("fix").hidden = true;
     for (const id of ["inspection", "list", "metrics", "replacement", "status", "headline", "impact"]) $(id).replaceChildren();
     $("dialog").close();
@@ -145,6 +156,7 @@
     clearComparison();
     $("otherPaths").value = "";
     $("alternatives").open = false;
+    filesByPath.clear();
     vault = null; example = false; source = ""; loading = "";
     clearReport();
     $("from").replaceChildren(); $("to").value = ""; $("to").placeholder = "";
@@ -204,7 +216,11 @@
         loading = Math.min(i + 8, notes.length) + " / " + notes.length;
         note("reading");
       }
-      if (revision === id) assign(collection.finish(), root, false);
+      if (revision === id) {
+        filesByPath = new Map(notes.map(n => [n.path, n.file]));
+        assign(collection.finish(), root, false);
+        $("folder").value = "";
+      }
     } catch (e) {
       if (revision !== id) return;
       clear(); failure(e);
@@ -380,10 +396,10 @@
     $("dialog").showModal();
     $("dialog").scrollTop = 0;
   }
-  function save(data, ext, mime, suffix = "") {
+  function save(data, ext, mime, suffix = "", copyName = "") {
     const a = el("a");
     a.href = URL.createObjectURL(new Blob([data], { type: mime + ";charset=utf-8" }));
-    a.download = "markdown-move" + suffix + (masked ? "-masked" : "") + "." + ext;
+    a.download = copyName || "markdown-move" + suffix + (masked ? "-masked" : "") + "." + ext;
     document.body.append(a);
     a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -469,6 +485,46 @@
   $("status").onchange = () => filter($("status").value);
   $("prev").onclick = () => { page--; list(); };
   $("next").onclick = () => { page++; list(); };
+  $("rewrite").onclick = async () => {
+    const current = report, row = selected;
+    if (!current || !row?.suggestion) return;
+    $("rewrite").disabled = true;
+    try {
+      let original;
+      if (example) original = sample.files.find(f => f.path === row.source)?.text;
+      else {
+        const file = filesByPath.get(row.source);
+        if (!file) throw Error("stale-note");
+        let data;
+        try { data = await file.arrayBuffer(); } catch { throw Error("stale-note"); }
+        original = M.decode(data);
+      }
+      if (report !== current || selected !== row || $("dialog").open) return;
+      const copy = M.rewrite(vault, current.move.from, current.move.to, row.source, original);
+      const rows = el("div", "", "note-edits");
+      for (const edit of copy.edits.slice(0, 40)) {
+        const line = el("div");
+        line.append(el("b", "L" + edit.line + ":" + edit.column),
+          el("del", edit.before), el("ins", edit.value));
+        rows.append(line);
+      }
+      const full = el("details", "", "note-text");
+      full.append(el("summary", t("fullNote")), el("pre", copy.text));
+      const name = copy.after.split("/").at(-1).replace(/\.md$/i, "").replace(/[^\p{L}\p{N}_.-]/gu, "-").slice(0, 72);
+      const download = button(t("saveNote"), () => {
+        if (report !== current || selected !== row) return;
+        save(copy.text, "md", "text/markdown", "", "revised-" + name + ".md");
+      }, "primary");
+      open("revised", el("p", copy.source === copy.after ? copy.after : copy.source + " → " + copy.after),
+        el("strong", t("editTotal") + " · " + number(copy.edits.length)), rows,
+        ...(copy.edits.length > 40 ? [el("p", t("firstEdits"))] : []),
+        full, el("p", t("textWarning"), "copy-warning"), download);
+    } catch (e) {
+      if (report === current && selected === row) $("copyHelp").textContent = t(Object.hasOwn(words, e.message) ? e.message : "stale-note");
+    } finally {
+      if (report === current) $("rewrite").disabled = false;
+    }
+  };
   $("copy").onclick = async () => {
     const row = selected;
     if (!row?.suggestion) return;

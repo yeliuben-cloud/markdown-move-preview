@@ -3,7 +3,7 @@
   else root.MarkdownMove = make(root.MoveScan);
 })(this, function (S) {
   "use strict";
-  const VERSION = "0.2.0";
+  const VERSION = "0.3.0";
   const MAX_NOTES = 5000, MAX_BYTES = 32 * 1024 * 1024, MAX_PATH = 512;
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const folded = s => s.normalize("NFC").toLowerCase();
@@ -29,6 +29,7 @@
 
   // Indexing is separate from simulation. Original note bodies can be released
   // immediately after scanning, even if the user tries many destinations.
+  const indexed = new WeakMap();
   function collection() {
     const entries = new Map(), literalFiles = new Set();
     let size = 0, links = 0;
@@ -71,7 +72,9 @@
           if (initial.state !== "file") references.push({ path, token, initial });
         }
       }
-      return { paths, directories: [...dirs].sort(compare), references, bytes: size, literalFiles };
+      const vault = { paths, directories: [...dirs].sort(compare), references, bytes: size, literalFiles };
+      indexed.set(vault, new Map(entries));
+      return vault;
     }
     return { add, addFileName, finish };
   }
@@ -232,6 +235,61 @@
       notes: vault.paths.length, links: vault.references.length, counts,
       atRisk: counts.broken + counts.retargeted + counts.ambiguous,
       affectedNotes: affected.size, suggestions, rows };
+  }
+
+  // Explicit, one-note operation. Paths are index keys, never filesystem requests.
+  // Re-scan the supplied source and the finished copy, including ignored literal
+  // destinations, so a replacement cannot consume a neighbor or change link syntax.
+  function rewrite(vault, from, to, source, text) {
+    const original = indexed.get(vault)?.get(source);
+    if (!original || typeof text !== "string") throw Error("rewrite-source");
+    const tokens = S.scan(text);
+    if (tokens.length !== original.length || tokens.some((v, i) => {
+      const old = original[i];
+      return old.line !== v.line || old.column !== v.column || old.kind !== v.kind || old.destination !== v.destination;
+    })) throw Error("stale-note");
+
+    const { mapping, literalFiles } = simulate(vault, from, to);
+    const after = mapping.get(source);
+    const index = lookup([...mapping.values()], literalFiles);
+    const initial = lookup(vault.paths, vault.literalFiles);
+    const breaks = /\r\n?|\n/g;
+    let line = 1, offset = text.startsWith("\uFEFF") ? 1 : 0, last = 0;
+    const out = [], edits = [], modified = new Map();
+    let size = text.length;
+    for (const [i, token] of tokens.entries()) {
+      const prior = resolve(initial, source, token);
+      if (!prior.path || prior.state === "file") continue;
+      const expected = mapping.get(prior.path);
+      if (resolve(index, after, token).path === expected) continue;
+      const value = replacement(token, after, expected, index);
+      if (!value) throw Error("rewrite-unsafe");
+      while (line < token.line) {
+        if (!breaks.exec(text)) throw Error("stale-note");
+        line++;
+        offset = breaks.lastIndex;
+      }
+      const at = offset + token.column - 1;
+      if (at < last || !text.startsWith(token.destination, at)) throw Error("stale-note");
+      size += value.length - token.destination.length;
+      if (size > S.MAX_NOTE) throw Error("note-too-large");
+      out.push(text.slice(last, at), value);
+      last = at + token.destination.length;
+      const edit = { line, column: token.column, before: token.destination, value, expected };
+      edits.push(edit);
+      modified.set(i, edit);
+    }
+    if (!edits.length) throw Error("rewrite-none");
+    out.push(text.slice(last));
+    const copy = out.join("");
+    const check = S.scan(copy);
+    if (check.length !== tokens.length || check.some((v, i) => {
+      const old = tokens[i], edit = modified.get(i);
+      if (v.kind !== old.kind || v.line !== old.line) return true;
+      if (!edit) return v.destination !== old.destination;
+      return v.destination !== edit.value || resolve(index, after, v).path !== edit.expected;
+    })) throw Error("rewrite-unsafe");
+    return { source, after, edits, text: copy };
   }
 
   function preview(vault, from, to) { return evaluate(vault, from, to, true); }
@@ -411,6 +469,6 @@
     return out.join("\n") + "\n";
   }
   return { VERSION, MAX_OPTIONS, compareMoves, comparisonText, maskComparison, MAX_NOTES, MAX_BYTES, MAX_EDGES, MAX_PATH, MAX_NOTE: S.MAX_NOTE,
-    MAX_LINKS: S.MAX_LINKS, ignored, isNote, isExtensionless, valid, decode, collection, library, preview,
+    MAX_LINKS: S.MAX_LINKS, ignored, isNote, isExtensionless, valid, decode, collection, library, preview, rewrite,
     mask, isHazard, csv, summary, mermaid, markdown };
 });

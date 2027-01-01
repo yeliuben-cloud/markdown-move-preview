@@ -71,6 +71,21 @@ Use `--alternative` up to seven times with `--to` or `--demo`. Rank by new risks
 
 The preview uses the selected snapshot. Choose the folder again after editing files on disk. **Clear** removes the loaded index and report from the page.
 
+## Download a revised note
+
+Select a risk with a suggested destination. Choose **Preview revised note** and inspect the old and new destinations for that entire source note. Expand the text to review everything, then choose **Download Markdown copy**. In the demo, `Index.md` has three edits and `Field/Route.md` has two. Notes outside the moved folder can need changes too.
+
+```sh
+node cli.cjs --demo --rewrite Index.md > revised-Index.md
+node cli.cjs --root examples/atlas --from Field/Route.md --to Archive/Survey.md --rewrite Field/Route.md > revised-Survey.md
+```
+
+Use the note’s **original relative path**, even if it will move. The CLI selects only exact names from its directory scan. The browser holds local file references until you clear or replace the library, reading that note again on request. Reload after any external edit. The download includes the full text, front matter and private links. Store it outside the source folder and compare with your backup. Use a new filename for redirection.
+
+Every recognized new risk in that note must have a checked suggestion. The scanner verifies the original destinations and positions, substitutes only those spans, and scans the result again on the proposed paths. This preserves titles, wiki aliases, BOM, mixed newlines and trailing whitespace outside the replacements. Existing unresolved links are left alone. These checks have the same syntax limits as the preview. The tool never moves files or updates your working tree. Run a fresh preview after applying copies yourself.
+
+Use `--rewrite` on its own with one move. It cannot be combined with `--mask`, `--format`, `--alternative` or `--strict`. Unknown sources, unchanged notes, oversize output or a failed check produce exit 2 with empty stdout.
+
 ## CLI
 
 Use Node.js 20 or later from the source folder. All commands below are read-only. Shell redirection writes the named report.
@@ -121,7 +136,7 @@ Exports ignore interface filters. Full reports can contain sensitive names, path
 ## Build and verify
 
 ```sh
-node --test test.cjs cli.test.cjs compare.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs
 node build.cjs
 ```
 

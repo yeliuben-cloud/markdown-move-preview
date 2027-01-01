@@ -71,6 +71,21 @@ node cli.cjs --root examples/atlas --from Field --to Archive/Field --alternative
 
 结果基于选择文件时的内容。修改磁盘上的笔记后，请重新选择文件夹。点击**清空**即可从页面移除本次索引和报告。
 
+## 下载修订副本
+
+选中有建议的风险链接，点 **预览修订副本**，核对这篇来源笔记的所有目标变更。展开修订正文检查全文，再点 **下载笔记副本**。示例中的 `Index.md` 有三处变化，`Field/Route.md` 有两处。移动范围以外的引用笔记也可能需要修订。
+
+```sh
+node cli.cjs --demo --rewrite Index.md > revised-Index.md
+node cli.cjs --root examples/atlas --from Field/Route.md --to Archive/Survey.md --rewrite Field/Route.md > revised-Survey.md
+```
+
+`--rewrite` 填写笔记**移动前的相对路径**。命令行只会选取目录扫描中完全匹配的笔记。网页保留本次选择的文件引用，生成副本时重新读取该笔记，清空或重新选择目录会移除旧引用。修改磁盘文件后请重新载入。副本包含完整正文、元数据和私密链接，请另存到原目录以外，对照备份检查。命令行重定向请使用新文件名。
+
+此笔记的每个新增风险都必须有可验证的建议。工具核对链接原文和位置，仅替换对应目标，再按模拟移动后的路径重新扫描。标题、双链别名、BOM、混合换行以及替换范围外的空白都保留。原先已无法解析的链接维持原状。支持的语法与预览相同，不会自动移动或改写工作目录。手动应用后请再次检查。
+
+`--rewrite` 每次仅适用一个移动方案，不能与 `--mask`、`--format`、`--alternative` 或 `--strict` 混用。找不到原文件、没有新增风险、输出过大或复核失败时返回 2，标准输出为空。
+
 ## 命令行
 
 使用 Node.js 20 或更新版本，在源码目录中运行。命令行只读取笔记，最后两行通过终端重定向保存报告。
@@ -121,7 +136,7 @@ node cli.cjs --demo --format mermaid > impact.mmd
 ## 测试与构建
 
 ```sh
-node --test test.cjs cli.test.cjs compare.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs
 node build.cjs
 ```
 
