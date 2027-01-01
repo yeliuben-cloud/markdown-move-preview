@@ -3,7 +3,7 @@
   else root.MarkdownMove = make(root.MoveScan);
 })(this, function (S) {
   "use strict";
-  const VERSION = "0.1.1";
+  const VERSION = "0.2.0";
   const MAX_NOTES = 5000, MAX_BYTES = 32 * 1024 * 1024, MAX_PATH = 512;
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const folded = s => s.normalize("NFC").toLowerCase();
@@ -16,7 +16,7 @@
   const encoder = new TextEncoder();
 
   function valid(path) {
-    if (typeof path !== "string" || !path || path.length > MAX_PATH ||
+    if (typeof path !== "string" || !path || path.length > MAX_PATH || /[\ud800-\udfff]/u.test(path) ||
         /[\\\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(path) ||
         path.split("/").some(part => !part || ignored(part) || /^[a-z]:/i.test(part))) throw Error("invalid-path");
     return path;
@@ -201,13 +201,14 @@
 
   const hazards = new Set(["broken", "retargeted", "ambiguous"]);
   const isHazard = row => hazards.has(row.status);
-  function preview(vault, from, to) {
+  function evaluate(vault, from, to, detailed) {
     const { mapping, moved, file, literalFiles } = simulate(vault, from, to);
     const index = lookup([...mapping.values()], literalFiles);
     const counts = { broken: 0, retargeted: 0, ambiguous: 0, existing: 0, resolved: 0, stable: 0 };
     const affected = new Set();
     let suggestions = 0;
-    const rows = vault.references.map(({ path, token, initial }) => {
+    const rows = [];
+    for (const { path, token, initial } of vault.references) {
       const sourceAfter = mapping.get(path);
       const final = resolve(index, sourceAfter, token);
       const expected = initial.path ? mapping.get(initial.path) : null;
@@ -219,17 +220,81 @@
       counts[status]++;
       const need = hazards.has(status);
       if (need) affected.add(path);
+      if (!detailed) continue;
       const suggestion = need ? replacement(token, sourceAfter, expected, index) : null;
       if (suggestion) suggestions++;
-      return { status, source: path, sourceAfter, line: token.line, column: token.column,
+      rows.push({ status, source: path, sourceAfter, line: token.line, column: token.column,
         kind: token.kind, destination: token.destination, before: initial.path, beforeState: initial.state,
-        expected, after: final.path, afterState: final.state, suggestion };
-    });
+        expected, after: final.path, afterState: final.state, suggestion });
+    }
     return { tool: "MarkdownMove", version: VERSION, masked: false,
       move: { type: file ? "note" : "folder", from, to, moved },
-      notes: vault.paths.length, links: rows.length, counts,
+      notes: vault.paths.length, links: vault.references.length, counts,
       atRisk: counts.broken + counts.retargeted + counts.ambiguous,
       affectedNotes: affected.size, suggestions, rows };
+  }
+
+  function preview(vault, from, to) { return evaluate(vault, from, to, true); }
+
+  // Each destination starts with exactly the same original index. A count-only
+  // simulation avoids building link rows or suggested rewrites for every option.
+  const MAX_OPTIONS = 8;
+  const moveErrors = new Set(["invalid-path", "no-change", "need-extension", "collision", "descendant"]);
+  function compareMoves(vault, from, paths, masked = false) {
+    valid(from);
+    if (!vault.paths.includes(from) && !vault.directories.includes(from)) throw Error("unknown-source");
+    if (!Array.isArray(paths) || paths.length < 2 || paths.length > MAX_OPTIONS ||
+        paths.some(p => typeof p !== "string")) throw Error("option-count");
+    if (new Set(paths).size !== paths.length) throw Error("option-duplicate");
+    const options = paths.map((to, i) => {
+      const row = { option: i + 1, to: masked ? null : to };
+      try {
+        const r = evaluate(vault, from, to, false);
+        return { ...row, issue: null, atRisk: r.atRisk, affectedNotes: r.affectedNotes, ...r.counts };
+      } catch (e) {
+        if (!moveErrors.has(e.message)) throw e;
+        // A path that failed validation must not introduce control characters
+        // into a report. Keep its input number so it can still be corrected.
+        if (e.message === "invalid-path") row.to = null;
+        return { ...row, issue: e.message };
+      }
+    });
+    options.sort((a,b) => {
+      if (a.issue || b.issue) return Number(!!a.issue) - Number(!!b.issue) || a.option - b.option;
+      return a.atRisk - b.atRisk || a.retargeted - b.retargeted ||
+        a.affectedNotes - b.affectedNotes || a.option - b.option;
+    });
+    return { tool:"MarkdownMove", version:VERSION, format:"markdown-move-comparison/1",
+      masked: !!masked, from: masked ? null : from, notes:vault.paths.length, links:vault.references.length,
+      first: options[0].issue ? null : options[0].option, options };
+  }
+
+  function maskComparison(report) {
+    return { ...report, masked:true, from:null, options:report.options.map(row => ({ ...row, to:null })) };
+  }
+
+  function comparisonText(report, format = "summary") {
+    if (format === "json") return JSON.stringify(report, null, 2) + "\n";
+    const cols = ["option","to","issue","atRisk","retargeted","broken","ambiguous","affectedNotes","existing","resolved","stable"];
+    if (format === "csv") return [cols.join(","), ...report.options.map(row =>
+      cols.map(key => cell(row[key])).join(","))].join("\r\n") + "\r\n";
+    if (!["summary", "markdown"].includes(format)) throw Error("option-format");
+    const md = format === "markdown", lines = [];
+    lines.push((md ? "## " : "") + "Compare move destinations", "",
+      report.notes + " notes / " + report.links + " links · " +
+      (report.first == null ? "No valid destination" : "First by risk count, retargets and affected notes · option " + report.first), "");
+    if (md) lines.push("| Option | Destination | Risks | Retargeted | Broken | Ambiguous | Affected notes | Issue |",
+      "| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |");
+    for (const row of report.options) {
+      const target = row.to == null ? "Option " + row.option : md ? code(row.to) : row.to;
+      if (md) lines.push("| " + [row.option, target, row.atRisk, row.retargeted, row.broken, row.ambiguous,
+        row.affectedNotes, row.issue].map(x=>x ?? "—").join(" | ") + " |");
+      else lines.push(row.option + "\t" + target + "\t" + (row.issue || (row.atRisk + " at risk · " +
+        row.retargeted + " retargeted · " + row.broken + " broken · " + row.ambiguous + " ambiguous · " +
+        row.affectedNotes + " affected notes")));
+    }
+    lines.push("", "Independent dry runs. Check the detailed preview before making a move.");
+    return lines.join("\n") + "\n";
   }
 
   // A masked export contains neither paths nor destination strings. Aliases
@@ -257,12 +322,12 @@
 
   const columns = ["status", "source", "sourceAfter", "line", "column", "kind", "destination",
     "before", "beforeState", "expected", "after", "afterState", "suggestion"];
-  function csv(report) {
-    const cell = value => {
+  function cell(value) {
       const s = String(value ?? "");
       const protect = /^\s*[=+\-@＝＋－＠]/u.test(s);
       return '"' + (protect ? "'" : "") + s.replaceAll('"', '""') + '"';
-    };
+  }
+  function csv(report) {
     return [columns.join(","), ...report.rows.map(r => columns.map(k => cell(r[k])).join(","))].join("\r\n") + "\r\n";
   }
   function summary(report) {
@@ -307,12 +372,12 @@
   }
   // Compact, pasteable review for Markdown discussions. Keep paths inside code
   // spans, even when a note name itself contains Markdown or table syntax.
-  function markdown(report) {
-    const code = value => {
+  function code(value) {
       const safe = String(value).replace(/[`|<>\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,
         char => encodeURIComponent(char));
       return "`" + safe + "`";
-    };
+  }
+  function markdown(report) {
     const c = report.counts;
     const out = ["## Markdown move preview", "",
       report.masked ? "**Names hidden.** Notes moved " + report.move.moved :
@@ -345,7 +410,7 @@
     out.push("", "_Dry run only. Check headings and block references separately._");
     return out.join("\n") + "\n";
   }
-  return { VERSION, MAX_NOTES, MAX_BYTES, MAX_EDGES, MAX_PATH, MAX_NOTE: S.MAX_NOTE,
+  return { VERSION, MAX_OPTIONS, compareMoves, comparisonText, maskComparison, MAX_NOTES, MAX_BYTES, MAX_EDGES, MAX_PATH, MAX_NOTE: S.MAX_NOTE,
     MAX_LINKS: S.MAX_LINKS, ignored, isNote, isExtensionless, valid, decode, collection, library, preview,
     mask, isHazard, csv, summary, mermaid, markdown };
 });

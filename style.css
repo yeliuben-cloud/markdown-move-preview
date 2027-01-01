@@ -161,4 +161,25 @@ dialog .panel-head{position:sticky;top:0;background:white;z-index:1}
   .edge{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px}
   .edge code{font-size:11px}.arrow-label svg{width:50px}
 }
+#chosen{display:block;margin-bottom:4px;overflow-wrap:anywhere;color:var(--muted);font:13px/1.45 var(--mono)}
+#alternatives{margin-top:15px;border-top:1px solid #477069;padding-top:12px}
+#alternatives summary{font-size:14px;color:#ffdf87;cursor:pointer;font-weight:650;width:fit-content}
+#alternatives summary:focus-visible,#otherPaths:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.compare-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px 15px;margin-top:10px}
+.compare-form label{grid-column:1/-1;color:#e6f2ed;font-size:13px}
+#otherPaths{width:100%;min-height:78px;padding:10px 12px;resize:vertical;line-height:1.55;color:var(--ink);background:#f7faf8;border-radius:8px;border:none;font:14px/1.6 var(--mono)}
+#comparison{border-radius:11px;background:white;color:var(--ink);margin-top:16px;padding:14px}
+#ranking{font-size:13px;color:var(--muted);margin-bottom:8px}
+.destination{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto;gap:12px;align-items:center;padding:11px 9px;border-top:1px solid var(--line)}
+.destination.selected{background:var(--mint)}
+.destination strong,.destination-stats b{font-size:13px}
+.destination code,.destination-stats span{display:block;font-size:12px;overflow-wrap:anywhere}
+.destination-stats span{color:var(--muted)}
+.destination .blocked{grid-column:2/-1;font-size:13px;color:#954722}
+.destination button,#compareActions button{font-size:13px;min-height:35px;padding:7px 11px}
+.compare-export,#compareActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.compare-export{padding-top:12px;border-top:1px solid var(--line);justify-content:space-between}
+.compare-export .mask{margin:0;font-size:13px}
+.summary-head{min-width:0}
+@media(max-width:740px){.destination,.compare-form{grid-template-columns:minmax(0,1fr);gap:7px}.destination .blocked{grid-column:auto}.destination button{justify-self:start}#comparison{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

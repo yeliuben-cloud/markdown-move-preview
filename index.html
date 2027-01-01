@@ -44,11 +44,28 @@
         <label><span data-t="to"></span><input id="to" type="text" spellcheck="false" autocomplete="off" maxlength="512" required></label>
         <button type="submit" class="accent" id="run"><span data-t="run"></span><svg class="ico" aria-hidden="true"><use href="#goIcon"/></svg></button>
       </form>
+      <details id="alternatives" hidden>
+        <summary data-t="compareTitle"></summary>
+        <div class="compare-form">
+          <label for="otherPaths" data-t="compareDescription"></label>
+          <textarea id="otherPaths" rows="3" spellcheck="false" autocomplete="off" maxlength="4104"></textarea>
+          <button type="button" class="accent" id="compare" data-t="compareGo"></button>
+        </div>
+        <div id="comparison" hidden>
+          <p id="ranking" role="status"></p>
+          <div id="options"></div>
+          <div class="compare-export">
+            <label class="mask"><input type="checkbox" id="hideOptions"><span data-t="hideOptions"></span></label>
+            <div id="compareActions"></div>
+          </div>
+        </div>
+      </details>
     </section>
     <div id="notice" hidden role="status"></div>
     <section class="results" id="results" hidden>
       <div class="summary">
         <div class="summary-head">
+          <code id="chosen" hidden></code>
           <h2 id="headline" aria-live="polite"></h2>
           <p id="impact"></p>
         </div>

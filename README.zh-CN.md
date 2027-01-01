@@ -42,6 +42,26 @@ flowchart LR
   n5 -->|ambiguous| n1
 ```
 
+## 一次比较最多八个位置
+
+展开 **比较多个目标位置**，点击 **比较方案**。内置示例的[对比表](examples/destinations.md)中，每个方案均从同一份六篇笔记的原始索引开始计算。
+
+| `Field/Route.md` 的目标位置 | 新增风险 | 指向改变 | 受影响的笔记 |
+| --- | ---: | ---: | ---: |
+| `Field/New.md` | 4 | 0 | 3 |
+| `Archive/Route.md` | 5 | 1 | 3 |
+| `Archive/Survey.md` | 7 | 1 | 4 |
+| `Index.md` | 已存在 | — | — |
+
+点击 **查看链接** 可逐条核对方案。详情上方显示当前查看的移动路径。点 **模拟移动** 可回到主路径。比较表导出全部方案，详细报告和影响关系图仅对应当前查看的方案。
+
+```sh
+node cli.cjs --demo --alternative Archive/Route.md --alternative Field/New.md --alternative Index.md --format markdown
+node cli.cjs --root examples/atlas --from Field --to Archive/Field --alternative Library/Field --mask --format csv
+```
+
+在 `--to` 或 `--demo` 后最多追加 7 个 `--alternative`。按新增风险数、指向改变数、受影响的来源笔记数及输入顺序依次排序。风险少的方案也可能影响重要链接，请在移动前核对。路径冲突等无效项保留原编号并排在末尾。没有可用目标时 JSON 的 `first` 为 `null`。请勿重复填写相同路径。`--mask` 去掉原路径和目标名称，保留计数和方案编号。支持摘要、JSON、Markdown 和 CSV 对比表。Mermaid 仅用于单个目标。
+
 ## 使用自己的笔记
 
 1. 点击**选择文件夹**，选择包含新旧位置以及其他引用笔记的共同根目录。如果浏览器只能选择文件，所选文件会被视为处于同一级目录。
@@ -73,7 +93,7 @@ node cli.cjs --demo --format mermaid > impact.mmd
 | `markdown` | 可贴进代码审查的摘要，优先列出指向改变的链接，最多 25 条风险，较小的报告附 Mermaid 图 |
 | `mermaid` | 单独输出 `.mmd` 文件，支持最多 120 组不同来源、目标和状态，超过时可导出 JSON 或 CSV |
 
-退出码 `0` 表示报告生成成功。加入 `--strict` 后，新增断链、歧义或指向改变会让命令返回 `1`。仅有原先就存在的问题时不会触发。参数、输入或导出错误返回 `2`。报告写入标准输出，错误提示写入标准错误。
+退出码 `0` 表示报告生成成功。加入 `--strict` 后，新增断链、歧义或指向改变会让命令返回 `1`。比较多个目标时，只要有一个方案无效或存在新风险就会返回 `1`，即使其余方案没有风险。仅有原先就存在的问题时不会触发。参数、输入或导出错误返回 `2`。报告写入标准输出，错误提示写入标准错误。
 
 ## 匹配规则和边界
 
@@ -101,7 +121,7 @@ node cli.cjs --demo --format mermaid > impact.mmd
 ## 测试与构建
 
 ```sh
-node --test test.cjs cli.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs
 node build.cjs
 ```
 

@@ -3,6 +3,15 @@
   const M = window.MarkdownMove, sample = window.MoveExample;
   const $ = id => document.getElementById(id);
   const words = {
+    compareTitle: ["Compare destinations", "比较多个目标位置"],
+    compareDescription: ["Add up to 7 other paths below, one per line. Each move starts from the original library.", "与上方新路径一起比较，另填最多 7 个路径，每行一个。每次都从原始笔记库开始模拟。"],
+    compareGo: ["Compare options", "比较方案"], option: ["Option", "方案"], viewOption: ["View links", "查看链接"],
+    viewing: ["Showing below", "下方已显示"], sources: ["Affected notes", "影响笔记"],
+    hideOptions: ["Hide paths in comparison exports", "导出比较表时隐藏路径"],
+    compareRank: ["Sorted by new risks, retargeted links, then affected notes. Check details before moving.", "按新增风险、指向改变、影响笔记数依次升序排列。移动前请查看链接详情。"],
+    noOption: ["None of these destinations is valid. Check each reason.", "没有可用的目标位置，请按下列原因修改。"],
+    "option-count": ["Enter the main path and 1–7 alternatives.", "请填写主路径，并另填 1 至 7 个目标。"],
+    "option-duplicate": ["Remove repeated destinations before comparing.", "请移除重复的目标位置。"],
     local: ["Offline · read only", "本机处理 · 只读"], guide: ["Guide", "使用说明"], close: ["Close", "关闭"],
     title: ["Check links before moving notes", "移动笔记前，先检查链接"],
     tagline: ["Preview a file or folder move without changing any Markdown.", "模拟移动一篇笔记或整个目录，提前找出断链和误指。原文件保持不变。"],
@@ -82,6 +91,7 @@
   }
   const states = ["retargeted", "broken", "ambiguous", "existing", "resolved", "stable"];
   const pageSize = 12;
+  let comparison = null;
   let vault = null, source = "", example = false, report = null, items = [];
   let selected = null, scope = "risk", page = 0, masked = false;
   let revision = 0, message = "", loading = "", issue = false;
@@ -101,6 +111,7 @@
       $("sourceInfo").textContent = zh ? n + " 篇笔记 · " + l + " 条内部链接" : "Notes " + n + " · Links " + l;
     } else $("sourceInfo").textContent = "";
     for (const id of ["from", "to", "run"]) $(id).disabled = !vault;
+    $("alternatives").hidden = !vault;
     $("reset").disabled = !vault && message !== "reading";
   }
   function translate() {
@@ -115,12 +126,15 @@
     for (const group of $("from").children) group.label = t(group.dataset.group);
     controls(); note(message, issue);
     if (report) paint();
+    drawComparison();
   }
   function clearReport() {
     report = null; selected = null; items = [];
     scope = "risk"; page = 0;
     $("query").value = "";
     $("results").hidden = true;
+    $("chosen").replaceChildren();
+    $("chosen").hidden = true;
     $("fix").hidden = true;
     for (const id of ["inspection", "list", "metrics", "replacement", "status", "headline", "impact"]) $(id).replaceChildren();
     $("dialog").close();
@@ -128,6 +142,9 @@
   }
   function clear() {
     revision++;
+    clearComparison();
+    $("otherPaths").value = "";
+    $("alternatives").open = false;
     vault = null; example = false; source = ""; loading = "";
     clearReport();
     $("from").replaceChildren(); $("to").value = ""; $("to").placeholder = "";
@@ -152,6 +169,7 @@
     $("from").replaceChildren(...choices);
     if (example) $("from").value = sample.from;
     $("to").value = example ? sample.to : "";
+    $("otherPaths").value = example ? "Archive/Route.md\nField/New.md\nIndex.md" : "";
     $("to").placeholder = $("from").value;
     controls();
     if (example) run(); else note("ready");
@@ -192,17 +210,83 @@
       clear(); failure(e);
     }
   }
-  function run() {
+  function clearComparison() {
+    comparison = null;
+    $("options").replaceChildren();
+    $("compareActions").replaceChildren();
+    $("ranking").replaceChildren();
+    $("comparison").hidden = true;
+  }
+  function drawComparison() {
+    $("hideOptions").checked = masked;
+    if (!comparison) return;
+    const list = $("options");
+    list.replaceChildren();
+    $("comparison").hidden = false;
+    $("ranking").textContent = t(comparison.first == null ? "noOption" : "compareRank");
+    for (const r of comparison.options) {
+      const active = report && report.move.to === r.to;
+      const row = el("div", "", "destination" + (active ? " selected" : ""));
+      const desc = el("div");
+      desc.append(el("strong", t("option") + " " + r.option));
+      if (r.to !== null) desc.append(el("code", r.to));
+      row.append(desc);
+      if (r.issue) row.append(el("span", t(r.issue), "blocked"));
+      else {
+        const summary = el("div", "", "destination-stats");
+        summary.append(el("b", t("risk") + " " + r.atRisk),
+          el("span", [t("retargeted") + " " + r.retargeted, t("broken") + " " + r.broken,
+            t("ambiguous") + " " + r.ambiguous, t("sources") + " " + r.affectedNotes].join(" · ")));
+        const view = button(t(active ? "viewing" : "viewOption"), () => {
+          run(r.to);
+          if (report) {
+            $("headline").tabIndex = -1;
+            $("headline").focus();
+          }
+        });
+        view.disabled = !!active;
+        view.setAttribute("aria-label", view.textContent + " · " + t("option") + " " + r.option);
+        row.append(summary, view);
+      }
+      list.append(row);
+    }
+    const actions = $("compareActions");
+    actions.replaceChildren();
+    for (const [label, format, ext, mime] of [["JSON","json","json","application/json"],
+      ["CSV","csv","csv","text/csv"], ["Markdown","markdown","md","text/markdown"]]) {
+      const b = button(label, () => {
+        const data = M.comparisonText(masked ? M.maskComparison(comparison) : comparison, format);
+        save((format === "csv" ? "\uFEFF" : "") + data, ext, mime, "-comparison");
+      });
+      b.setAttribute("aria-label", t("compareTitle") + " · " + label);
+      actions.append(b);
+    }
+  }
+  $("hideOptions").onchange = () => { masked = $("hideOptions").checked; };
+  $("compare").onclick = () => {
+    clearComparison();
+    try {
+      const choices = $("otherPaths").value.split("\n").filter(p => p.trim());
+      if (!$("to").value.trim()) throw Error("option-count");
+      comparison = M.compareMoves(vault, $("from").value, [$("to").value, ...choices]);
+      note("");
+      drawComparison();
+    } catch (e) { failure(e); }
+  };
+  function run(path = $("to").value) {
     clearReport();
     try {
-      report = M.preview(vault, $("from").value, $("to").value);
+      report = M.preview(vault, $("from").value, path);
       scope = report.atRisk ? "risk" : "all";
       note(""); paint();
     } catch (e) { failure(e); }
+    drawComparison();
   }
   function paint() {
     $("results").hidden = false;
     const r = report, n = number(r.atRisk);
+    $("chosen").hidden = false;
+    $("chosen").textContent = r.move.from + " → " + r.move.to;
     $("headline").textContent = zh ? n + " 条链接需要检查" :
       n + (r.atRisk === 1 ? " link at risk" : " links at risk");
     $("impact").textContent = zh ? "模拟移动 " + number(r.move.moved) + " 篇 · 影响 " +
@@ -296,10 +380,10 @@
     $("dialog").showModal();
     $("dialog").scrollTop = 0;
   }
-  function save(data, ext, mime) {
+  function save(data, ext, mime, suffix = "") {
     const a = el("a");
     a.href = URL.createObjectURL(new Blob([data], { type: mime + ";charset=utf-8" }));
-    a.download = "markdown-move" + (masked ? "-masked" : "") + "." + ext;
+    a.download = "markdown-move" + suffix + (masked ? "-masked" : "") + "." + ext;
     document.body.append(a);
     a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -312,6 +396,7 @@
     const info = el("p"), warning = el("p", "", "error");
     function update() {
       masked = toggle.checked;
+      $("hideOptions").checked = masked;
       const view = masked ? M.mask(report) : report;
       actions.replaceChildren(); list.replaceChildren();
       info.textContent = masked ? t("maskInfo") : t(graphOnly ? "graphFormat" : "exportInfo");
@@ -368,11 +453,17 @@
   $("reset").onclick = clear;
   $("moveForm").onsubmit = e => { e.preventDefault(); run(); };
   function changed() {
+    clearComparison();
     clearReport();
     $("to").placeholder = $("from").value;
     note("stale");
   }
-  $("from").onchange = () => { $("to").value = ""; changed(); };
+  $("from").onchange = () => { $("to").value = ""; $("otherPaths").value = ""; changed(); };
+  $("otherPaths").oninput = () => {
+    clearComparison();
+    if (report && report.move.to !== $("to").value) changed();
+    else if (message !== "stale") note("");
+  };
   $("to").oninput = changed;
   $("query").oninput = () => filter(scope);
   $("status").onchange = () => filter($("status").value);

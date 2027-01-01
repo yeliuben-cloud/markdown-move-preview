@@ -13,9 +13,11 @@ const help = [
   "  --root DIR        folder containing UTF-8 .md files, default .",
   "  --from PATH       current note or directory relative to root",
   "  --to PATH         proposed full relative path, including the new note name",
+  "  --alternative PATH  compare another destination (repeat up to 7 times)",
   "  --format TYPE     summary (default), json, csv, markdown or mermaid",
   "  --mask            replace paths with IDs and remove destinations and fixes",
   "  --strict          exit 1 for newly broken, ambiguous or retargeted links",
+  "                    in comparisons, exit 1 for any risky or invalid option",
   "  --demo            use the built-in field atlas instead of reading files",
   "  -h, --help        show usage",
   "",
@@ -23,6 +25,9 @@ const help = [
 ].join("\n") + "\n";
 
 const errors = {
+  "option-count": "Compare 2 to 8 destinations, including --to.",
+  "option-duplicate": "Use distinct destinations.",
+  "option-format": "Compare with summary, json, markdown or csv. Use mermaid with one destination.",
   "no-notes": "No Markdown notes found.",
   "invalid-path": "Use relative paths with forward slashes, without dot segments or control characters.",
   "unknown-source": "No note or folder matches --from exactly.",
@@ -45,19 +50,22 @@ const errors = {
 
 function options(argv) {
   if (argv.includes("--help") || argv.includes("-h")) return { help: true };
-  const opts = { format: "summary" }, seen = new Set();
+  const opts = { format: "summary", alternatives: [] }, seen = new Set();
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (seen.has(k)) throw Error("args");
+    if (seen.has(k) && k !== "--alternative") throw Error("args");
     seen.add(k);
     if (["--mask", "--strict", "--demo"].includes(k)) { opts[k.slice(2)] = true; continue; }
-    if (!["--root", "--from", "--to", "--format"].includes(k)) throw Error("args");
+    if (!["--root", "--from", "--to", "--format", "--alternative"].includes(k)) throw Error("args");
     const v = argv[++i];
     if (!v || v.startsWith("--")) throw Error("args");
-    opts[k.slice(2)] = v;
+    if (k === "--alternative") opts.alternatives.push(v);
+    else opts[k.slice(2)] = v;
   }
   if (!["summary", "json", "csv", "markdown", "mermaid"].includes(opts.format)) throw Error("args");
   if (opts.demo ? (opts.root || opts.from || opts.to) : (!opts.from || !opts.to)) throw Error("args");
+  if (opts.alternatives.length >= M.MAX_OPTIONS) throw Error("option-count");
+  if (opts.alternatives.length && opts.format === "mermaid") throw Error("option-format");
   return opts;
 }
 
@@ -102,7 +110,14 @@ function main(argv) {
   if (opts.help) return process.stdout.write(help);
   const demo = opts.demo ? require("./sample.js") : null;
   const vault = demo ? M.library(demo.files) : readFolder(opts.root || ".");
-  const result = M.preview(vault, demo?.from ?? opts.from, demo?.to ?? opts.to);
+  const from = demo?.from ?? opts.from, to = demo?.to ?? opts.to;
+  if (opts.alternatives.length) {
+    const comparison = M.compareMoves(vault, from, [to, ...opts.alternatives], opts.mask);
+    process.stdout.write(M.comparisonText(comparison, opts.format));
+    if (opts.strict && comparison.options.some(row => row.issue || row.atRisk)) process.exitCode = 1;
+    return;
+  }
+  const result = M.preview(vault, from, to);
   const publish = opts.mask ? M.mask(result) : result;
   const content = opts.format === "json" ? JSON.stringify(publish, null, 2) + "\n" : M[opts.format](publish);
   process.stdout.write(content);

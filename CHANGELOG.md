@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.0 · 2027-01-01
+
+- Compare two to eight possible moves against one original Markdown library. Rank valid destinations, identify conflicts and open the detailed report for a selected move.
+- Export comparison summaries, Markdown tables, CSV and JSON with optional path masking. Accept repeated `--alternative` in the CLI.
+- Compare all options with count-only simulations. Exercise folder moves, strict mode, ties, masking and the full 50,000-link limit.
+
 ## 0.1.1 · 2027-01-01
 
 - Skip ordinary Markdown links that point to existing extensionless files such as `LICENSE` or `Makefile`. Only the file names are needed. Wikilinks can still resolve to the corresponding notes.

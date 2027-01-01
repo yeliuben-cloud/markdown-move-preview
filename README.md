@@ -42,6 +42,26 @@ flowchart LR
   n5 -->|ambiguous| n1
 ```
 
+## Compare up to eight destinations
+
+Expand **Compare destinations** and choose **Compare options**. The demo's [comparison](examples/destinations.md) starts from the same six notes for every move.
+
+| Destination for `Field/Route.md` | New risks | Changes target | Affected notes |
+| --- | ---: | ---: | ---: |
+| `Field/New.md` | 4 | 0 | 3 |
+| `Archive/Route.md` | 5 | 1 | 3 |
+| `Archive/Survey.md` | 7 | 1 | 4 |
+| `Index.md` | Already exists | — | — |
+
+Select **View links** to inspect a candidate. The heading above the detailed report identifies the move being shown. **Preview move** returns to the primary path. The comparison exports cover all options. The detailed report and impact map cover the selected move only.
+
+```sh
+node cli.cjs --demo --alternative Archive/Route.md --alternative Field/New.md --alternative Index.md --format markdown
+node cli.cjs --root examples/atlas --from Field --to Archive/Field --alternative Library/Field --mask --format csv
+```
+
+Use `--alternative` up to seven times with `--to` or `--demo`. Rank by new risks, then retargeted links, affected source notes and input order. A lower count may still involve an important link. Review the detailed changes before moving anything. Blocked options keep their original numbers and appear last. With no valid move, JSON `first` is `null`. Identical destinations are rejected. `--mask` removes source and target names while preserving counts and option numbers. Comparisons accept summary, JSON, Markdown and CSV. Mermaid needs a single destination.
+
 ## Use your own folder
 
 1. Select **Choose folder** and choose the common root of the original and proposed locations. Include the notes that link into that folder. Browsers without directory selection can only read a flat selection of files.
@@ -73,7 +93,7 @@ node cli.cjs --demo --format mermaid > impact.mmd
 | `markdown` | A review table with up to 25 risks, prioritizing retargeted links. Small reports include a Mermaid diagram. |
 | `mermaid` | A standalone `.mmd` file with at most 120 distinct source, target and status combinations. Use JSON or CSV above this limit. |
 
-Exit `0` means the report completed. With `--strict`, exit `1` means at least one newly broken, ambiguous or retargeted link. An existing unresolved link alone does not fail this check. Exit `2` indicates a usage, input or export error. Reports go to stdout and diagnostics to stderr.
+Exit `0` means the report completed. With `--strict`, exit `1` means at least one newly broken, ambiguous or retargeted link. For comparisons, any risky or invalid option triggers exit `1`, even if another option is safe. An existing unresolved link alone does not fail this check. Exit `2` indicates a usage, input or export error. Reports go to stdout and diagnostics to stderr.
 
 ## Matching rules
 
@@ -101,7 +121,7 @@ Exports ignore interface filters. Full reports can contain sensitive names, path
 ## Build and verify
 
 ```sh
-node --test test.cjs cli.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs
 node build.cjs
 ```
 
