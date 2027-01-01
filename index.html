@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; img-src 'none'">
+  <title>Markdown Move Preview</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="folderIcon" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></symbol>
+    <symbol id="goIcon" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="noteIcon" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
+    <symbol id="searchIcon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.75"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="exportIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="graphIcon" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5m-8 7 8 5"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="mark"><rect width="40" height="40" rx="11" fill="#ffdb6c"/><path d="M10 27V13l6 7 6-7v14M27 13h4v4M24 20l7-7" fill="none" stroke="#1a302c" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Markdown Move<small> Preview</small></span>
+      </div>
+      <nav><span class="local" data-t="local"></span><button id="guide" class="flat" data-t="guide"></button><button id="lang" class="flat"></button></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div><h1 data-t="title"></h1><p data-t="tagline"></p></div>
+      <div class="actions">
+        <button id="demo" data-t="demo"></button>
+        <button id="open" class="dark"><svg class="ico" aria-hidden="true"><use href="#folderIcon"/></svg><span data-t="open"></span></button>
+        <input id="folder" type="file" webkitdirectory multiple hidden>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to preview links. / 请启用 JavaScript。</noscript>
+    <section class="move" aria-labelledby="libraryName">
+      <div class="context"><b id="libraryName"></b><span id="sourceInfo"></span><button id="reset" class="flat" data-t="reset"></button></div>
+      <form id="moveForm">
+        <label><span data-t="from"></span><select id="from" required></select></label>
+        <svg class="ico arrow" aria-hidden="true"><use href="#goIcon"/></svg>
+        <label><span data-t="to"></span><input id="to" type="text" spellcheck="false" autocomplete="off" maxlength="512" required></label>
+        <button type="submit" class="accent" id="run"><span data-t="run"></span><svg class="ico" aria-hidden="true"><use href="#goIcon"/></svg></button>
+      </form>
+    </section>
+    <div id="notice" hidden role="status"></div>
+    <section class="results" id="results" hidden>
+      <div class="summary">
+        <div class="summary-head">
+          <h2 id="headline" aria-live="polite"></h2>
+          <p id="impact"></p>
+        </div>
+        <div class="actions">
+          <button id="diagram"><svg aria-hidden="true" class="ico"><use href="#graphIcon"/></svg><span data-t="diagram"></span></button>
+          <button id="export"><svg aria-hidden="true" class="ico"><use href="#exportIcon"/></svg><span data-t="export"></span></button>
+        </div>
+      </div>
+      <div class="metrics" id="metrics"></div>
+      <div class="workspace">
+        <section class="panel findings" aria-labelledby="findingTitle">
+          <div class="panel-head"><h2 id="findingTitle" data-t="findings"></h2><span id="showing"></span></div>
+          <div class="filter">
+            <label class="search"><svg aria-hidden="true" class="ico"><use href="#searchIcon"/></svg><input id="query" type="search" spellcheck="false" autocomplete="off"></label>
+            <select id="status"></select>
+          </div>
+          <div id="list"></div>
+          <div class="pager" id="pager"><button id="prev" data-t="prev"></button><span id="page"></span><button id="next" data-t="next"></button></div>
+        </section>
+        <section id="detail" class="panel detail" aria-labelledby="detailHead" tabindex="-1">
+          <div class="panel-head"><h2 id="detailHead" data-t="detail"></h2><span id="syntax"></span></div>
+          <div id="inspection"></div>
+          <div id="fix" hidden>
+            <div><strong data-t="suggestion"></strong><button class="flat" id="copy"><svg aria-hidden="true" class="ico"><use href="#copyIcon"/></svg><span data-t="copy"></span></button></div>
+            <code id="replacement"></code>
+            <p id="copyHelp" aria-live="polite"></p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><span id="version"></span><span data-t="foot"></span></footer>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="panel-head"><h2 id="dialogTitle"></h2><button class="flat" id="close" data-t="close"></button></div>
+    <div id="dialogBody"></div>
+  </dialog>
+  <script src="scan.js"></script>
+  <script src="core.js"></script>
+  <script src="sample.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
