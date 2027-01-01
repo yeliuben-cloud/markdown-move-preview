@@ -215,6 +215,42 @@ test("control characters in fragments never enter terminal suggestions", () => {
   assert.equal(r.suggestions,0);
   assert.doesNotMatch(M.summary(r),/\u001b/);
 });
+test("literal extensionless targets win for Markdown while wikilinks still find notes", () => {
+  const text = "[legal](LICENSE) [root](/LICENSE#section) [encoded](%4cICENSE) [[LICENSE]] [full](LICENSE.md)";
+  const v = M.library([note("A.md", text),note("LICENSE.md")], ["LICENSE"]);
+  const r = M.preview(v,"LICENSE.md","New.md");
+  assert.equal(r.links,2);
+  assert.deepEqual(r.rows.map(row => row.destination),["LICENSE","LICENSE.md"]);
+  assert.deepEqual(r.rows.map(row => row.suggestion),["New","New.md"]);
+});
+test("an extensionless note link still resolves if only a differently cased file exists", () => {
+  const v = M.library([note("A.md","[one](Plan) [two](plan) [next](Missing)"),note("Plan.md")], ["plan"]);
+  const r = M.preview(v,"Plan.md","Else.md");
+  assert.deepEqual(r.rows.map(x=>[x.destination,x.status]),[["Plan","broken"],["Missing","existing"]]);
+  assert.equal(r.rows[0].suggestion,"Else.md");
+});
+test("a moved source can start opening a plain file in place of a Markdown note", () => {
+  const v = M.library([note("Old/A.md","[plan](Plan#goal)"),note("Old/Plan.md"),note("New/Plan.md")], ["New/Plan"]);
+  const r = M.preview(v,"Old/A.md","New/A.md");
+  const row = r.rows[0];
+  assert.equal(row.status,"retargeted");
+  assert.equal(row.afterState,"file");
+  assert.equal(row.after,"New/Plan");
+  assert.equal(row.suggestion,"../Old/Plan.md#goal");
+  assert.doesNotMatch(JSON.stringify(M.mask(r)),/Old|New|Plan|goal/);
+});
+test("extensionless files follow their directory and prevent invalid proposed locations", () => {
+  const v = M.library([note("Start.md","[old](dest/Plan) [doc](source/Plan)"),note("source/Note.md")],
+    ["source/Plan","license","other/deeper/Makefile"]);
+  const r = M.preview(v,"source","dest");
+  assert.equal(r.links,1);
+  assert.equal(r.rows[0].status,"resolved");
+  assert.equal(r.rows[0].after,"dest/Plan");
+  assert.equal(r.rows[0].afterState,"file");
+  for (const target of ["license","other","other/deeper/Makefile/sub"]) {
+    assert.throws(()=>M.preview(v,"source",target),/collision/);
+  }
+});
 test("shuffling inputs leaves the complete report and diagram unchanged", () => {
   const r = check(sample.files.slice().reverse(), sample.from, sample.to);
   assert.deepEqual(r,example()); assert.equal(M.mermaid(r),M.mermaid(example()));

@@ -77,7 +77,7 @@ Exit `0` means the report completed. With `--strict`, exit `1` means at least on
 
 ## Matching rules
 
-- **Markdown** uses a case-sensitive relative path from the source note. A leading slash starts at the selected root. An extensionless final name is treated as `.md`. URI escapes are decoded for matching.
+- **Markdown** uses a case-sensitive relative path from the source note. A leading slash starts at the selected root. URI escapes are decoded for matching. If an extensionless path already points to a file such as `LICENSE`, the link falls outside the note scan. Otherwise the scanner tries `.md`. If a note link would switch to a plain file after a move, the report shows `afterState` as `file`.
 - **Wikilinks and note embeds** use Unicode NFC and lowercasing. Try the full path from the root first, then a unique suffix of complete path segments. With `./` or `../`, resolve relative to the source only. With `/`, resolve from the root only. Multiple candidates remain ambiguous.
 - A move remaps the original note identities and resolves the same link text a second time. `expected` is the original target at its new location. `after` is what the unchanged link would open.
 - A location identifies the start of a destination in the original file. Lines and UTF-16 columns start at 1, ignoring an initial BOM. Queries and fragments are kept when possible. Heading and block existence is unchecked.
@@ -86,7 +86,7 @@ This is a deliberately small Markdown subset. It handles single-line inline link
 
 ## Privacy and limits
 
-The portable page embeds all scripts, blocks network connections through its content security policy and keeps no persistent index. The CLI reads the selected directory and never opens paths discovered in links. Names beginning with a dot and `node_modules` are skipped. The CLI also skips symbolic links and rejects a symbolic link root. Only scanned notes and their ancestor directories participate in conflict checks. Verify other files, empty directories and filesystem naming rules separately.
+The portable page embeds all scripts, blocks network connections through its content security policy and keeps no persistent index. The CLI reads the selected directory and never opens paths discovered in links. Names beginning with a dot and `node_modules` are skipped. The CLI also skips symbolic links and rejects a symbolic link root. The index includes note paths and up to 100,000 extensionless file names to distinguish literal references. Only Markdown file contents are read. Verify other files, empty directories and filesystem naming rules separately.
 
 Exports ignore interface filters. Full reports can contain sensitive names, paths, queries and fragments. The **mask** checkbox and `--mask` replace names with report-local IDs and omit destinations and suggestions. Counts, relationships and locations remain visible. Review before sharing.
 

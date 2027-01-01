@@ -97,6 +97,16 @@ test("a folder without supported notes is rejected; hidden and dependency folder
   fs.writeFileSync(path.join(dir,"a.md"),"[[draft]]");
   assert.match(run(small, 0, dir),/^1 note \/ 1 link/);
 });
+test("a file named LICENSE is recognized without parsing non-note bytes", t => {
+  const dir = sandbox(t,{"a.md":"[terms](LICENSE) [build](nested/Makefile) [go](Guide)",
+    "LICENSE":Buffer.from([0,255]),"nested/Makefile":Buffer.alloc(M.MAX_NOTE+1,255),"Guide.md":"index"});
+  const data = JSON.parse(run([...small,"--format","json","--strict"],0,dir));
+  assert.equal(data.notes,2);
+  assert.equal(data.links,1);
+  assert.equal(data.rows[0].before,"Guide.md");
+  assert.equal(data.counts.existing,0);
+  assert.doesNotMatch(JSON.stringify(data),/LICENSE|Makefile/);
+});
 test("NUL bytes, invalid UTF-8 and oversized notes fail before printing a partial report", t => {
   const dir = sandbox(t, {"a.md":"[[z]]"});
   for (const bad of [Buffer.from([255,254]),"x\0y",Buffer.alloc(M.MAX_NOTE+1,65)]) {

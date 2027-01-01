@@ -85,9 +85,10 @@ function readFolder(root) {
         if (item.isSymbolicLink() || M.ignored(item.name)) continue;
         const rel = dir ? dir + "/" + item.name : item.name;
         if (item.isDirectory()) { todo.push(rel); continue; }
-        if (!item.isFile() || !M.isNote(rel)) continue;
+        if (!item.isFile() || (!M.isNote(rel) && !M.isExtensionless(rel))) continue;
         const source = path.join(root, rel), stat = fs.lstatSync(source);
         if (!stat.isFile() || stat.isSymbolicLink()) continue;
+        if (!M.isNote(rel)) { library.addFileName(rel); continue; }
         if (stat.size > M.MAX_NOTE) throw Error("note-too-large");
         library.add(rel, M.decode(fs.readFileSync(source)));
       }

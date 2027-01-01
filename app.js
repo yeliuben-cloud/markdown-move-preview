@@ -30,11 +30,12 @@
     brokenInfo: ["This link currently works. After the move, its destination cannot be found.", "这条链接当前有效，移动后将无法找到目标笔记。"],
     ambiguousInfo: ["The target was unique. Several notes now match the same wikilink.", "原来只有一个匹配项，移动后有多篇笔记符合此双链。"],
     retargetedInfo: ["The link will still open, but it will point to a different note.", "链接看起来依然可用，但会打开另一篇笔记。"],
+    fileInfo: ["The destination now matches an extensionless file. Check whether you intended to open a Markdown note.", "移动后会直接命中一个无扩展名文件。请核对原意是否为打开 Markdown 笔记。"],
     resolvedInfo: ["An unresolved link now finds a note. Check that the new match is intentional.", "原来无法定位的链接将找到目标，请核对是否符合原意。"],
     existingInfo: ["This link was unresolved before the move. Confirm the target manually.", "模拟前就无法定位该链接，请手动确认目标。"],
     stableInfo: ["Both paths resolve to the same logical note. No change is needed.", "移动前后都能找到同一篇笔记，无需修改。"],
     rules: ["How matching works", "匹配规则"],
-    rulesText: ["Markdown destinations are relative to the source note. A leading slash starts at the chosen folder. Wikilinks try an exact folder-root path first, then a unique path suffix. With ./ or ../ they resolve relative to the note. Wiki matching ignores case. Regular Markdown matching is case-sensitive.", "普通链接按来源笔记的相对路径匹配，开头的 / 表示所选根目录。双链优先匹配根目录下的精确路径，再尝试唯一的路径后缀。以 ./ 或 ../ 开头时按来源文件相对定位。双链忽略大小写，普通链接区分大小写。"],
+    rulesText: ["Markdown links are case-sensitive and relative to the source. A leading slash starts at the selected root. A link to an existing extensionless file is skipped before inferring .md. Only its name is checked. Wikilinks ignore case and try a full root path, then a unique suffix. With ./ or ../ they resolve relative to the note.", "普通链接按来源笔记相对定位，区分大小写。开头的 / 表示所选根目录。若原链接直接命中无扩展名文件，则跳过该链接，不补 .md，只检查名称。双链忽略大小写，优先匹配根目录下的精确路径，再尝试唯一的路径后缀。以 ./ 或 ../ 开头时按来源笔记相对定位。"],
     limits: ["Scope and limits", "适用范围"],
     limitsText: ["Single-line inline links, wikilinks and note embeds in UTF-8 .md files. Fragments are preserved without checking headings or blocks. No external URL checks, attachment scans, reference definitions or frontmatter aliases. Hidden folders and node_modules are excluded. Limits are 5,000 notes, 1 MiB per note, 32 MiB total and 50,000 links.", "只分析 UTF-8 的 .md 笔记，支持单行行内链接、双链及笔记嵌入。会保留锚点，不检查标题和块是否存在。跳过外部网址、附件、引用式链接定义、元数据别名、隐藏目录和 node_modules。上限为 5,000 篇、单篇 1 MiB、合计 32 MiB 和 50,000 条链接。"],
     workflow: ["Try it safely", "如何使用"],
@@ -58,6 +59,7 @@
     "bad-encoding": ["A note is not plain UTF-8 text.", "有笔记不符合 UTF-8 纯文本格式。"],
     "too-many-notes": ["Choose a smaller folder with at most 5,000 notes.", "请选择不超过 5,000 篇笔记的目录。"],
     "too-many-links": ["More than 50,000 links. Choose a smaller folder.", "链接超过 50,000 条，请缩小输入范围。"],
+    limit: ["More than 100,000 extensionless file names. Choose a smaller folder.", "无扩展名文件超过 100,000 个，请缩小输入范围。"],
     "long-link": ["A destination exceeds 2,048 characters.", "有链接目标超过 2,048 个字符。"],
     "note-too-large": ["A note exceeds 1 MiB.", "有笔记超过 1 MiB。"],
     "too-large": ["The notes exceed 32 MiB in total.", "笔记合计大小超过 32 MiB。"],
@@ -163,17 +165,16 @@
     const id = revision;
     try {
       const root = files[0]?.webkitRelativePath?.split("/")[0] || "";
-      const notes = [];
+      const notes = [], collection = M.collection();
       let total = 0;
       for (const file of files) {
         const path = file.webkitRelativePath ? file.webkitRelativePath.split("/").slice(1).join("/") : file.name;
-        if (!M.isNote(path)) continue;
+        if (!M.isNote(path)) { collection.addFileName(path); continue; }
         if (file.size > M.MAX_NOTE) throw Error("note-too-large");
         if ((total += file.size) > M.MAX_BYTES) throw Error("too-large");
         if (notes.length >= M.MAX_NOTES) throw Error("too-many-notes");
         notes.push({ file, path });
       }
-      const collection = M.collection();
       loading = "0 / " + notes.length; note("reading"); controls();
       // Bound simultaneous reads. Keep only locations and link tokens after each batch.
       for (let i = 0; i < notes.length; i += 8) {
@@ -274,7 +275,7 @@
     if (!r) { body.append(el("p", t("choose"))); return; }
     const head = el("div", "", "line-head " + r.status);
     head.append(el("code", r.source + "  ·  L" + r.line + ":" + r.column), el("span", t(r.status), "badge"));
-    body.append(head, el("p", t(r.status + "Info")));
+    body.append(head, el("p", t(r.afterState === "file" ? "fileInfo" : r.status + "Info")));
     const state = code => t(code === "ambiguous" ? "many" : code);
     function route(key, value, cls = "") {
       const row = el("div", "", "route " + cls + " " + r.status);

@@ -3,7 +3,7 @@
   else root.MarkdownMove = make(root.MoveScan);
 })(this, function (S) {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
   const MAX_NOTES = 5000, MAX_BYTES = 32 * 1024 * 1024, MAX_PATH = 512;
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const folded = s => s.normalize("NFC").toLowerCase();
@@ -11,6 +11,8 @@
   const parts = p => p ? p.split("/") : [];
   const ignored = part => part.startsWith(".") || part === "node_modules";
   const isNote = path => /\.md$/i.test(path) && !path.split("/").some(ignored);
+  const isExtensionless = path => path.length <= MAX_PATH &&
+    !path.slice(path.lastIndexOf("/") + 1).includes(".") && !path.split("/").some(ignored);
   const encoder = new TextEncoder();
 
   function valid(path) {
@@ -28,8 +30,16 @@
   // Indexing is separate from simulation. Original note bodies can be released
   // immediately after scanning, even if the user tries many destinations.
   function collection() {
-    const entries = new Map();
+    const entries = new Map(), literalFiles = new Set();
     let size = 0, links = 0;
+    // Read names only. A Markdown link to an existing Makefile or LICENSE
+    // should never be inferred to mean Makefile.md or LICENSE.md.
+    function addFileName(path) {
+      if (!isExtensionless(path)) return;
+      try { valid(path); } catch { return; }
+      if (literalFiles.size >= 100000) throw Error("limit");
+      literalFiles.add(path);
+    }
     function add(path, text) {
       valid(path);
       if (!isNote(path)) throw Error("not-markdown");
@@ -49,26 +59,30 @@
       for (const path of paths) {
         for (let dir = parent(path); dir; dir = parent(dir)) {
           if (dirs.has(dir)) break;
-          if (entries.has(dir)) throw Error("collision");
+          if (entries.has(dir) || literalFiles.has(dir)) throw Error("collision");
           dirs.add(dir);
         }
       }
-      const index = lookup(paths);
+      const index = lookup(paths, literalFiles);
       const references = [];
       for (const path of paths) {
-        for (const token of entries.get(path)) references.push({ path, token, initial: resolve(index, path, token) });
+        for (const token of entries.get(path)) {
+          const initial = resolve(index, path, token);
+          if (initial.state !== "file") references.push({ path, token, initial });
+        }
       }
-      return { paths, directories: [...dirs].sort(compare), references, bytes: size };
+      return { paths, directories: [...dirs].sort(compare), references, bytes: size, literalFiles };
     }
-    return { add, finish };
+    return { add, addFileName, finish };
   }
-  function library(files) {
+  function library(files, otherNames = []) {
     const set = collection();
+    for (const name of otherNames) set.addFileName(name);
     for (const file of files) set.add(file.path, file.text);
     return set.finish();
   }
 
-  function lookup(paths) {
+  function lookup(paths, literalFiles) {
     const exact = new Set(paths), wiki = new Map(), endings = [];
     for (const path of paths) {
       const key = folded(path);
@@ -78,7 +92,7 @@
       endings.push({ key: key.split("/").reverse().join("/") + "/", path });
     }
     endings.sort((a, b) => compare(a.key, b.key));
-    return { exact, wiki, endings };
+    return { exact, wiki, endings, literalFiles };
   }
   const found = path => ({ state: "ok", path });
   const unresolved = state => ({ state, path: null });
@@ -108,6 +122,7 @@
     }
     if (!base.length) return unresolved("missing");
     let target = base.join("/");
+    if (!wiki && index.literalFiles.has(target)) return { state: "file", path: target };
     if (!/\.md$/i.test(target)) target += ".md";
     if (!wiki) return index.exact.has(target) ? found(target) : unresolved("missing");
     const key = folded(target);
@@ -126,6 +141,15 @@
     const dest = folded(to);
     if ([...vault.paths, ...vault.directories].some(p => p !== from && folded(p) === dest)) throw Error("collision");
     const mapping = new Map(), held = new Set(), targets = new Set();
+    const literalFiles = new Set();
+    for (const path of vault.literalFiles) {
+      const selected = !file && path.startsWith(from + "/");
+      const mapped = selected ? to + path.slice(from.length) : path;
+      const key = folded(mapped);
+      if (!selected && (key === dest || key.startsWith(dest + "/"))) throw Error("collision");
+      literalFiles.add(mapped);
+      held.add(key);
+    }
     let moved = 0;
     for (const p of vault.paths) {
       const selected = file ? p === from : p.startsWith(from + "/");
@@ -143,7 +167,7 @@
         if (targets.has(dir) || held.has(dir)) throw Error("collision");
       }
     }
-    return { mapping, moved, file };
+    return { mapping, moved, file, literalFiles };
   }
 
   function relative(source, target) {
@@ -178,8 +202,8 @@
   const hazards = new Set(["broken", "retargeted", "ambiguous"]);
   const isHazard = row => hazards.has(row.status);
   function preview(vault, from, to) {
-    const { mapping, moved, file } = simulate(vault, from, to);
-    const index = lookup([...mapping.values()]);
+    const { mapping, moved, file, literalFiles } = simulate(vault, from, to);
+    const index = lookup([...mapping.values()], literalFiles);
     const counts = { broken: 0, retargeted: 0, ambiguous: 0, existing: 0, resolved: 0, stable: 0 };
     const affected = new Set();
     let suggestions = 0;
@@ -322,6 +346,6 @@
     return out.join("\n") + "\n";
   }
   return { VERSION, MAX_NOTES, MAX_BYTES, MAX_EDGES, MAX_PATH, MAX_NOTE: S.MAX_NOTE,
-    MAX_LINKS: S.MAX_LINKS, ignored, isNote, valid, decode, collection, library, preview,
+    MAX_LINKS: S.MAX_LINKS, ignored, isNote, isExtensionless, valid, decode, collection, library, preview,
     mask, isHazard, csv, summary, mermaid, markdown };
 });

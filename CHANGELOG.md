@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.1 · 2027-01-01
+
+- Skip ordinary Markdown links that point to existing extensionless files such as `LICENSE` or `Makefile`. Only the file names are needed. Wikilinks can still resolve to the corresponding notes.
+- Report a link that would silently switch from a note to a plain file. Retain explicit `.md` in the proposed repair.
+- Cover both cases in tests, including a large non-text file, a directory move and a masked export.
+
 ## 0.1.0 · 2027-01-01
 
 - Preview a proposed Markdown file or directory move in an offline HTML page or Node.js CLI.
