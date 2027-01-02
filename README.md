@@ -86,6 +86,21 @@ Every recognized new risk in that note must have a checked suggestion. The scann
 
 Use `--rewrite` on its own with one move. It cannot be combined with `--mask`, `--format`, `--alternative` or `--strict`. Unknown sources, unchanged notes, oversize output or a failed check produce exit 2 with empty stdout.
 
+## Review all link changes in one patch
+
+Choose **Preview link patch**. The [field atlas](examples/atlas/Index.md) example produces seven link edits in four notes. Inspect the original paths and the text before downloading `markdown-links.patch`. With the CLI, from this repository's root:
+
+```sh
+node cli.cjs --demo --format patch > markdown-links.patch
+git apply --check --directory=examples/atlas markdown-links.patch
+```
+
+For your own library, use `--root`, `--from` and `--to` with `--format patch`. Check the patch inside a clean copy of that library, with Git running at its root. Review and apply the link edits at the **original paths** before moving the file or folder separately. A patch never moves, creates or deletes your notes. Verify the resulting links after the move.
+
+All changed notes must pass the same destination checks as individual copies. Pre-existing unresolved links are left alone. Patch output includes real names, edited text and up to three lines of surrounding context on each side. Report masking does not cover it. Store it separately. The CLI refuses `--mask`, `--strict`, `--rewrite` and alternate destinations in patch mode.
+
+A patch needs at least one verified change, LF or CRLF input and unambiguous, portable source paths. Patch output is limited to 32 MiB. The preview shows the first 50 sources and 40,000 characters. Git is optional for generating the file. If installed, the test suite also checks and applies patches in temporary folders.
+
 ## CLI
 
 Use Node.js 20 or later from the source folder. All commands below are read-only. Shell redirection writes the named report.
@@ -136,7 +151,7 @@ Exports ignore interface filters. Full reports can contain sensitive names, path
 ## Build and verify
 
 ```sh
-node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs patch.test.cjs
 node build.cjs
 ```
 

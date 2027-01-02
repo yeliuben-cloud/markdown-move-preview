@@ -1,11 +1,11 @@
 {
   "name": "markdown-move-preview",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Preview broken and silently retargeted Markdown links before moving a note or directory",
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs"
+    "test": "node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs patch.test.cjs"
   }
 }

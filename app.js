@@ -3,6 +3,15 @@
   const M = window.MarkdownMove, sample = window.MoveExample;
   const $ = id => document.getElementById(id);
   const words = {
+    patch: ["Preview link patch", "预览链接补丁"], patchSave:["Download .patch","下载 .patch"],
+    patchEdits:["Verified edits across all notes","共复核替换"],
+    patchHeading:["All affected notes","全部受影响笔记"],
+    patchInfo:["This patch edits links at their ORIGINAL paths. Inspect it on a copy with git apply --check before applying it. Move the file or folder separately afterwards.","补丁只修改原路径下的链接。请先在副本中运行 git apply --check 并检查内容。应用补丁后还要单独移动文件或目录。"],
+    patchWarning:["Contains real paths and lines from the notes, even if reports are masked. Existing unresolved links are left alone.","补丁含真实路径、正文及相邻行，即使报告已隐藏路径。原有的无效链接保持不变。"],
+    patchRead:["Inspect patch text","查看补丁文本"], patchShort:["Preview limited to 50 notes and 40,000 characters. Download for the full patch.","仅预览前 50 篇和 4 万字符。下载可查看完整补丁。"],
+    "patch-limit":["Patch exceeds 32 MiB. Export individual notes.","补丁超过 32 MiB，请逐篇导出。"],
+    "patch-path":["A path is not portable or collides under case folding.","路径可能无法跨平台使用，或存在不区分大小写的重名。"],
+    "patch-lines":["Patch export needs LF or CRLF lines without NUL.","补丁要求使用 LF 或 CRLF 换行，且不能包含空字符。"],
     rewrite: ["Preview revised note", "预览修订副本"], revised: ["Revised Markdown copy", "修订后的 Markdown 副本"],
     saveNote: ["Download Markdown copy", "下载笔记副本"], fullNote: ["Show full revised text", "展开完整修订正文"],
     textWarning: ["This separate download includes the full note, paths and metadata. Report masking does not apply. Save it outside the source folder and check it against a backup.", "单独下载的副本包含完整正文、路径和元数据，不使用报告隐藏选项。请另存到原目录以外，再对照备份检查。"],
@@ -301,6 +310,7 @@
   function paint() {
     $("results").hidden = false;
     const r = report, n = number(r.atRisk);
+    $("patch").disabled = !r.atRisk;
     $("chosen").hidden = false;
     $("chosen").textContent = r.move.from + " → " + r.move.to;
     $("headline").textContent = zh ? n + " 条链接需要检查" :
@@ -485,6 +495,48 @@
   $("status").onchange = () => filter($("status").value);
   $("prev").onclick = () => { page--; list(); };
   $("next").onclick = () => { page++; list(); };
+  $("patch").onclick = async () => {
+    const current=report;
+    if (!current?.atRisk) return;
+    $("patch").disabled=true;
+    try {
+      const paths=[...new Set(current.rows.filter(M.isHazard).map(row=>row.source))];
+      const originals=new Map();
+      if (example) {
+        for (const {path,text} of sample.files) originals.set(path,text);
+      } else {
+        for (let i=0;i<paths.length;i+=8) {
+          if (current!==report || $("dialog").open) return;
+          await Promise.all(paths.slice(i,i+8).map(async path=>{
+            const file=filesByPath.get(path);
+            if (!file) throw Error("stale-note");
+            const data=await file.arrayBuffer();
+            originals.set(path,M.decode(data));
+          }));
+        }
+      }
+      if (current!==report || $("dialog").open) return;
+      const pack=M.linkPatch(vault,current.move.from,current.move.to,originals);
+      const list=el("div","","patch-list");
+      for(const item of pack.sources.slice(0,50)) {
+        const path=item.source===item.after ? item.source : item.source+" → "+item.after;
+        list.append(el("p",path+" · "+number(item.edits)));
+      }
+      const details=el("details","","note-text");
+      details.append(el("summary",t("patchRead")),el("pre",pack.text.slice(0,40000)));
+      const short=pack.text.length>40000 || pack.sources.length>50;
+      const download=button(t("patchSave"),()=>{
+        if (current===report) save(pack.text,"patch","text/x-diff","","markdown-links.patch");
+      },"primary");
+      open("patchHeading",el("strong",t("sources")+" "+pack.sources.length+" · "+t("patchEdits")+" "+pack.edits),
+        list,details,...(short?[el("p",t("patchShort"))]:[]),
+        el("p",t("patchInfo")),el("p",t("patchWarning"),"copy-warning"),download);
+    } catch(e) {
+      if (report===current) failure(e);
+    } finally {
+      if (current===report) $("patch").disabled=false;
+    }
+  };
   $("rewrite").onclick = async () => {
     const current = report, row = selected;
     if (!current || !row?.suggestion) return;

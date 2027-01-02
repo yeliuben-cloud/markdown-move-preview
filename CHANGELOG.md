@@ -1,5 +1,10 @@
 # Changes
 
+## 0.4.0 · 2027-01-02
+
+- Preview and download one unified diff across every affected note at its original path. Reuse the lookup indexes for all edits and fail the full export if a target is unverified.
+- Test real Git application on temporary folders, including non-ASCII paths, CRLF, BOM and a missing final newline.
+
 ## 0.3.0 · 2027-01-01
 
 - Preview and download a revised copy of one source note. Use `--rewrite` with its exact original path to print the same copy.

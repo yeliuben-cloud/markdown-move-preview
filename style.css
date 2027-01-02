@@ -114,6 +114,8 @@ code{display:block;font:14px/1.5 var(--mono);overflow-wrap:anywhere;white-space:
 .note-edits b{grid-row:span 2;color:var(--ink)}
 .note-edits del,.note-edits ins{font-family:monospace;padding:5px 8px;background:#fff1e7;overflow-wrap:anywhere;border-radius:5px}
 .note-edits ins{background:#e5f7ee;text-decoration:none;color:#165838}
+.patch-list{max-height:24vh;overflow:auto;display:grid;gap:6px;font:13px/1.5 ui-monospace,monospace}
+.patch-list p{padding:5px 0;border-bottom:1px solid #dde6e3}
 .note-text summary{cursor:pointer;font-weight:600}
 .note-text pre{padding:12px 14px;border-radius:8px;max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f5;font:13px/1.6 monospace}
 .copy-warning{color:#704523;background:#fff5dd;border-radius:8px;padding:12px}

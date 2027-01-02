@@ -86,6 +86,21 @@ node cli.cjs --root examples/atlas --from Field/Route.md --to Archive/Survey.md 
 
 `--rewrite` 每次仅适用一个移动方案，不能与 `--mask`、`--format`、`--alternative` 或 `--strict` 混用。找不到原文件、没有新增风险、输出过大或复核失败时返回 2，标准输出为空。
 
+## 一次预览多篇笔记的链接补丁
+
+选择**预览链接补丁**。[示例笔记库](examples/atlas/Index.md)会列出 4 篇笔记中的 7 处修改。检查原路径和补丁内容后，下载 `markdown-links.patch`。也可以在仓库根目录运行：
+
+```sh
+node cli.cjs --demo --format patch > markdown-links.patch
+git apply --check --directory=examples/atlas markdown-links.patch
+```
+
+处理自己的笔记库时，用 `--root`、`--from`、`--to` 和 `--format patch`。在笔记库的干净副本中，以该目录为根检查补丁。先审核并在**原路径**应用链接修改，再单独移动文件或目录，最后复查链接。补丁不包含移动、新建或删除文件的操作。
+
+每一篇都必须通过单篇修订的指向复核。原本无法解析的链接保持不变。补丁含真实路径、改动行及每侧最多三行上下文，报告隐藏设置不适用于它，请单独保存。命令行不能同时启用 `--mask`、`--strict`、`--rewrite` 或备选位置。
+
+仅在有已验证修改时生成补丁。需要 LF 或 CRLF 换行，以及无歧义、可移植的来源路径。补丁上限为 32 MiB，网页预览前 50 篇和 4 万字符。生成补丁不需要 Git。已安装 Git 时，测试会在临时目录中检查并应用补丁。
+
 ## 命令行
 
 使用 Node.js 20 或更新版本，在源码目录中运行。命令行只读取笔记，最后两行通过终端重定向保存报告。
@@ -136,7 +151,7 @@ node cli.cjs --demo --format mermaid > impact.mmd
 ## 测试与构建
 
 ```sh
-node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs
+node --test test.cjs cli.test.cjs compare.test.cjs rewrite.test.cjs patch.test.cjs
 node build.cjs
 ```
 

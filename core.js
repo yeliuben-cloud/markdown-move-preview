@@ -3,7 +3,7 @@
   else root.MarkdownMove = make(root.MoveScan);
 })(this, function (S) {
   "use strict";
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
   const MAX_NOTES = 5000, MAX_BYTES = 32 * 1024 * 1024, MAX_PATH = 512;
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const folded = s => s.normalize("NFC").toLowerCase();
@@ -240,7 +240,14 @@
   // Explicit, one-note operation. Paths are index keys, never filesystem requests.
   // Re-scan the supplied source and the finished copy, including ignored literal
   // destinations, so a replacement cannot consume a neighbor or change link syntax.
+  function prepareRewrite(vault, from, to) {
+    const { mapping, literalFiles } = simulate(vault,from,to);
+    return {mapping, index:lookup([...mapping.values()],literalFiles), initial:lookup(vault.paths,vault.literalFiles)};
+  }
   function rewrite(vault, from, to, source, text) {
+    return rewriteOne(vault,source,text,prepareRewrite(vault,from,to));
+  }
+  function rewriteOne(vault,source,text,{mapping,index,initial}) {
     const original = indexed.get(vault)?.get(source);
     if (!original || typeof text !== "string") throw Error("rewrite-source");
     const tokens = S.scan(text);
@@ -249,10 +256,7 @@
       return old.line !== v.line || old.column !== v.column || old.kind !== v.kind || old.destination !== v.destination;
     })) throw Error("stale-note");
 
-    const { mapping, literalFiles } = simulate(vault, from, to);
     const after = mapping.get(source);
-    const index = lookup([...mapping.values()], literalFiles);
-    const initial = lookup(vault.paths, vault.literalFiles);
     const breaks = /\r\n?|\n/g;
     let line = 1, offset = text.startsWith("\uFEFF") ? 1 : 0, last = 0;
     const out = [], edits = [], modified = new Map();
@@ -290,6 +294,65 @@
       return v.destination !== edit.value || resolve(index, after, v).path !== edit.expected;
     })) throw Error("rewrite-unsafe");
     return { source, after, edits, text: copy };
+  }
+
+  // A patch edits the original paths. Renaming is a separate user action.
+  // Every replacement stays on the same line, so both hunk ranges coincide.
+  function linkPatch(vault, from, to, texts) {
+    const report = preview(vault,from,to);
+    if (!report.atRisk) throw Error("rewrite-none");
+    if (report.atRisk !== report.suggestions) throw Error("rewrite-unsafe");
+    const needed = new Set(report.rows.filter(isHazard).map(row=>row.source));
+    const sources = [], chunks = [], aliases = new Set();
+    const plan = prepareRewrite(vault,from,to);
+    let bytes = 0, edits = 0;
+    function add(s) {
+      bytes += encoder.encode(s).length;
+      if (bytes > MAX_BYTES) throw Error("patch-limit");
+      chunks.push(s);
+    }
+    for (const path of vault.paths) {
+      const key = folded(path);
+      if (aliases.has(key)) throw Error("patch-path");
+      aliases.add(key);
+    }
+    for (const source of needed) {
+      if (source.split("/").some(p=>/[<>:"|?*]|[. ]$/.test(p) ||
+          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p))) throw Error("patch-path");
+      const original = texts.get(source);
+      if (typeof original !== "string") throw Error("stale-note");
+      if (original.includes("\0") || /\r(?!\n)/.test(original)) throw Error("patch-lines");
+      const copy = rewriteOne(vault,source,original,plan);
+      const old = original.split("\n"), fresh = copy.text.split("\n");
+      const total = old.length - Number(original.endsWith("\n"));
+      if (fresh.length !== old.length) throw Error("rewrite-unsafe");
+      const changed = [...new Set(copy.edits.map(e=>e.line-1))];
+      const windows = [];
+      for (const line of changed) {
+        const start = Math.max(0,line-3), end = Math.min(total,line+4);
+        const prev = windows.at(-1);
+        if (prev && prev.end >= start) prev.end=end;
+        else windows.push({start,end});
+      }
+      const a = '"a/'+source+'"', b = '"b/'+source+'"';
+      add("diff --git "+a+" "+b+"\n--- "+a+"\n+++ "+b+"\n");
+      const write = (prefix,lines,i) => add(prefix+lines[i]+"\n"+
+        (i===lines.length-1 ? "\\ No newline at end of file\n" : ""));
+      for (const {start,end} of windows) {
+        const range = (start+1)+","+(end-start);
+        add("@@ -"+range+" +"+range+" @@\n");
+        for (let i=start; i<end;) {
+          if (old[i]===fresh[i]) { write(" ",old,i++); continue; }
+          const begin=i;
+          while (i<end && old[i]!==fresh[i]) write("-",old,i++);
+          for (let j=begin; j<i; j++) write("+",fresh,j);
+        }
+      }
+      edits+=copy.edits.length;
+      sources.push({ source, after:copy.after, edits:copy.edits.length, hunks:windows.length });
+    }
+    if (edits!==report.atRisk || sources.length!==report.affectedNotes) throw Error("rewrite-unsafe");
+    return {sources, edits, bytes, text:chunks.join("")};
   }
 
   function preview(vault, from, to) { return evaluate(vault, from, to, true); }
@@ -470,5 +533,5 @@
   }
   return { VERSION, MAX_OPTIONS, compareMoves, comparisonText, maskComparison, MAX_NOTES, MAX_BYTES, MAX_EDGES, MAX_PATH, MAX_NOTE: S.MAX_NOTE,
     MAX_LINKS: S.MAX_LINKS, ignored, isNote, isExtensionless, valid, decode, collection, library, preview, rewrite,
-    mask, isHazard, csv, summary, mermaid, markdown };
+    mask, linkPatch, isHazard, csv, summary, mermaid, markdown };
 });

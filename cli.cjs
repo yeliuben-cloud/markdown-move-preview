@@ -15,6 +15,8 @@ const help = [
   "  --to PATH         proposed full relative path, including the new note name",
   "  --alternative PATH  compare another destination (repeat up to 7 times)",
   "  --format TYPE     summary (default), json, csv, markdown or mermaid",
+  "  --format patch     Git diff of all verified link edits at the ORIGINAL paths",
+  "                     includes nearby text. Check and apply in a copy before moving",
   "  --rewrite NOTE    print a revised Markdown copy, selecting one ORIGINAL relative path",
   "  --mask            replace paths with IDs and remove destinations and fixes",
   "  --strict          exit 1 for newly broken, ambiguous or retargeted links",
@@ -26,6 +28,10 @@ const help = [
 ].join("\n") + "\n";
 
 const errors = {
+  "patch-flags": "Use --format patch with just one move, without --mask or --strict.",
+  "patch-limit": "Patch exceeds 32 MiB.",
+  "patch-path": "Unsafe or case-colliding patch paths. Export individual notes.",
+  "patch-lines": "Patch export needs LF or CRLF, no NUL. Try an individual copy.",
   "rewrite-source": "Choose the exact original source path of an indexed note.",
   "rewrite-flags": "Use --rewrite for one destination, without format, mask or strict flags.",
   "stale-note": "Source links have changed. Reload the folder.",
@@ -68,8 +74,9 @@ function options(argv) {
     if (k === "--alternative") opts.alternatives.push(v);
     else opts[k.slice(2)] = v;
   }
-  if (!["summary", "json", "csv", "markdown", "mermaid"].includes(opts.format)) throw Error("args");
+  if (!["summary", "json", "csv", "markdown", "mermaid", "patch"].includes(opts.format)) throw Error("args");
   if (opts.demo ? (opts.root || opts.from || opts.to) : (!opts.from || !opts.to)) throw Error("args");
+  if (opts.format==="patch" && (opts.mask || opts.strict || opts.alternatives.length)) throw Error("patch-flags");
   if (opts.rewrite && (seen.has("--format") || opts.alternatives.length || opts.strict || opts.mask))
     throw Error("rewrite-flags");
   if (opts.alternatives.length >= M.MAX_OPTIONS) throw Error("option-count");
@@ -79,7 +86,8 @@ function options(argv) {
 
 // Only paths returned by the directory iterator are opened. The proposed
 // destination and every scanned link are strings in a hypothetical index.
-function readFolder(root, selected) {
+function readFolder(root, selected, patch) {
+  const texts = patch ? new Map() : null;
   let info, text;
   root = path.resolve(root);
   try { info = fs.lstatSync(root); } catch { throw Error("root"); }
@@ -108,21 +116,27 @@ function readFolder(root, selected) {
         if (stat.size > M.MAX_NOTE) throw Error("note-too-large");
         const content = M.decode(fs.readFileSync(source));
         library.add(rel, content);
+        texts?.set(rel,content);
         if (rel === selected) text = content;
       }
     } finally { handle.closeSync(); }
   }
-  return { vault: library.finish(), text };
+  return { vault: library.finish(), text, texts };
 }
 
 function main(argv) {
   const opts = options(argv);
   if (opts.help) return process.stdout.write(help);
   const demo = opts.demo ? require("./sample.js") : null;
-  const { vault, text } = demo ? {
+  const { vault, text, texts } = demo ? {
+    texts: new Map(demo.files.map(f=>[f.path,f.text])),
     vault: M.library(demo.files), text: demo.files.find(f => f.path === opts.rewrite)?.text
-  } : readFolder(opts.root || ".", opts.rewrite);
+  } : readFolder(opts.root || ".", opts.rewrite, opts.format==="patch");
   const from = demo?.from ?? opts.from, to = demo?.to ?? opts.to;
+  if (opts.format==="patch") {
+    process.stdout.write(M.linkPatch(vault,from,to,texts).text);
+    return;
+  }
   if (opts.rewrite) {
     const copy = M.rewrite(vault, from, to, opts.rewrite, text);
     process.stdout.write(copy.text);
